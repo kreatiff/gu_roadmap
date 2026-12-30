@@ -29,8 +29,12 @@ const FieldMap = {
   is_reviewed: 'Reviewed Status',
   internal_notes: 'Internal Notes',
   dependencies: 'Dependencies',
-  rejection_reason: 'Reason for Not Proceeding'
+  rejection_reason: 'Reason for Not Proceeding',
+  jira_issue_key: 'Jira Issue',
+  jira_child_keys: 'Jira Child Issues'
 };
+
+const formatJiraKeys = (value) => [].concat(value ?? []).join(', ') || '(None)';
 
 const RevisionHistory = ({ isOpen, onClose, revisions, categories = [], stages = [] }) => {
   useEffect(() => {
@@ -57,14 +61,17 @@ const RevisionHistory = ({ isOpen, onClose, revisions, categories = [], stages =
     let { old, new: newVal } = changeObj;
     
     if (fieldKey === 'category_id') {
-      old = getCategoryName(old);
-      newVal = getCategoryName(newVal);
+      old = changeObj.old_name || getCategoryName(old);
+      newVal = changeObj.new_name || getCategoryName(newVal);
     } else if (fieldKey === 'stage_id') {
-      old = getStageName(old);
-      newVal = getStageName(newVal);
+      old = changeObj.old_name || getStageName(old);
+      newVal = changeObj.new_name || getStageName(newVal);
     } else if (typeof old === 'boolean' || typeof newVal === 'boolean') {
       old = old ? 'Yes' : 'No';
       newVal = newVal ? 'Yes' : 'No';
+    } else if (fieldKey.startsWith('jira_')) {
+      old = formatJiraKeys(old);
+      newVal = formatJiraKeys(newVal);
     }
 
     return <li>Changed {fieldName} from "{old}" to "{newVal}"</li>;

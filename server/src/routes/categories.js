@@ -1,6 +1,7 @@
-import { categoriesContainer, featuresContainer } from '../db.js';
+import { categoriesContainer, featuresContainer, revisionsContainer } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin } from '../auth.js';
+import { buildRevision } from '../lib/revisions.js';
 
 export default async function categoryRoutes(fastify, options) {
 
@@ -153,7 +154,7 @@ export default async function categoryRoutes(fastify, options) {
       const { resources: affectedFeatures } = await featuresContainer.items
         .query(
           {
-            query: 'SELECT c.id FROM c WHERE c.category_id = @id',
+            query: 'SELECT c.id, c.category_name FROM c WHERE c.category_id = @id',
             parameters: [{ name: '@id', value: id }],
           },
           { enableCrossPartitionQuery: true }
@@ -168,6 +169,19 @@ export default async function categoryRoutes(fastify, options) {
             { op: 'set', path: '/category_color', value: targetCat.color },
             { op: 'set', path: '/category_icon',  value: targetCat.icon },
           ])
+        )
+      );
+
+      const now = new Date().toISOString();
+      await Promise.all(
+        affectedFeatures.map((f) =>
+          revisionsContainer.items.create(buildRevision({
+            featureId: f.id,
+            user: request.user,
+            at: now,
+            // Names are stored because the old category is about to be deleted
+            fields: { category_id: { old: id, new: reassignTo, old_name: f.category_name ?? null, new_name: targetCat.name } },
+          }))
         )
       );
     }

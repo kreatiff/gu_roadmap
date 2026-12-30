@@ -1,10 +1,17 @@
 import { requireAdmin } from '../auth.js';
 import { config } from '../config.js';
 import { featuresContainer, revisionsContainer, metadataConfigsContainer, jiraDraftsContainer } from '../db.js';
-import { v4 as uuidv4 } from 'uuid';
 import { callAzureOpenAI } from '../lib/azureOpenAI.js';
+import { buildRevision, jiraLinkChanges } from '../lib/revisions.js';
 
 export default async function jiraRoutes(fastify, options) {
+  // `feature` is the document as it was before the link change
+  async function recordJiraChange(request, feature, at, links) {
+    const fields = jiraLinkChanges(feature, links);
+    if (!fields) return;
+    await revisionsContainer.items.create(buildRevision({ featureId: feature.id, user: request.user, at, fields }));
+  }
+
   // Check if Jira and AI Foundry are configured before enabling routes
   const checkConfigured = async (request, reply) => {
     if (!config.jira.configured) {
@@ -533,23 +540,7 @@ Category: ${feature.category_name || 'None'}
 
       await featuresContainer.item(featureId, featureId).patch(patchOps);
 
-      await revisionsContainer.items.create({
-        id: uuidv4(),
-        feature_id: featureId,
-        action: 'updated',
-        changes: {
-          jira_issue_key: {
-            old: feature.jira_issue_key || null,
-            new: mainIssueKey
-          },
-          jira_child_keys: {
-            old: feature.jira_child_keys || [],
-            new: createdChildKeys || []
-          }
-        },
-        user_id: request.user?.email || 'admin',
-        created_at: now
-      });
+      await recordJiraChange(request, feature, now, { issueKey: mainIssueKey, childKeys: createdChildKeys || [] });
 
       // 4. Clear any saved draft for this feature (non-critical — swallow errors)
       try {
@@ -725,22 +716,9 @@ Category: ${feature.category_name || 'None'}
     await featuresContainer.item(featureId, featureId).patch(patchOps);
 
     // 6. Write revision
-    await revisionsContainer.items.create({
-      id: uuidv4(),
-      feature_id: featureId,
-      action: 'updated',
-      changes: {
-        jira_issue_key: {
-          old: feature.jira_issue_key || null,
-          new: role === 'primary' ? issueKey : (feature.jira_issue_key || null)
-        },
-        jira_child_keys: {
-          old: feature.jira_child_keys || [],
-          new: responseChildKeys
-        }
-      },
-      user_id: request.user?.email || 'admin',
-      created_at: now
+    await recordJiraChange(request, feature, now, {
+      issueKey: role === 'primary' ? issueKey : feature.jira_issue_key,
+      childKeys: responseChildKeys,
     });
 
     return { ok: true, issueKey, role, summary: issueData.fields?.summary || '', childKeys: responseChildKeys };
@@ -777,17 +755,7 @@ Category: ${feature.category_name || 'None'}
         ];
         await featuresContainer.item(featureId, featureId).patch(patchOps);
 
-        await revisionsContainer.items.create({
-          id: uuidv4(),
-          feature_id: featureId,
-          action: 'updated',
-          changes: {
-            jira_issue_key: { old: feature.jira_issue_key, new: null },
-            jira_child_keys: { old: feature.jira_child_keys || [], new: [] }
-          },
-          user_id: request.user?.email || 'admin',
-          created_at: now
-        });
+        await recordJiraChange(request, feature, now, { issueKey: null, childKeys: [] });
 
         return { ok: true, removed: [trimmedKey, ...(feature.jira_child_keys || [])] };
       }
@@ -802,16 +770,7 @@ Category: ${feature.category_name || 'None'}
         ];
         await featuresContainer.item(featureId, featureId).patch(patchOps);
 
-        await revisionsContainer.items.create({
-          id: uuidv4(),
-          feature_id: featureId,
-          action: 'updated',
-          changes: {
-            jira_child_keys: { old: childKeys, new: newChildren }
-          },
-          user_id: request.user?.email || 'admin',
-          created_at: now
-        });
+        await recordJiraChange(request, feature, now, { issueKey: feature.jira_issue_key, childKeys: newChildren });
 
         return { ok: true, removed: [trimmedKey] };
       }
@@ -832,17 +791,7 @@ Category: ${feature.category_name || 'None'}
 
     await featuresContainer.item(featureId, featureId).patch(patchOps);
 
-    await revisionsContainer.items.create({
-      id: uuidv4(),
-      feature_id: featureId,
-      action: 'updated',
-      changes: {
-        jira_issue_key: { old: feature.jira_issue_key || null, new: null },
-        jira_child_keys: { old: feature.jira_child_keys || [], new: [] }
-      },
-      user_id: request.user?.email || 'admin',
-      created_at: now
-    });
+    await recordJiraChange(request, feature, now, { issueKey: null, childKeys: [] });
 
     return { ok: true };
   });

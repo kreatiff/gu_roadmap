@@ -32,4 +32,29 @@ describe('RevisionHistory', () => {
     render(<RevisionHistory isOpen onClose={() => {}} revisions={revisions} />);
     expect(screen.getByText('Changed Discussion Flag from "No" to "Yes"')).toBeInTheDocument();
   });
+
+  it('shows Jira link changes, with (None) for empty values', () => {
+    const jira = [{
+      ...revisions[0],
+      changes: {
+        action: 'updated',
+        fields: {
+          jira_issue_key: { old: null, new: 'GU-1' },
+          jira_child_keys: { old: [], new: ['GU-2', 'GU-3'] },
+        },
+      },
+    }];
+    render(<RevisionHistory isOpen onClose={() => {}} revisions={jira} />);
+    expect(screen.getByText('Changed Jira Issue from "(None)" to "GU-1"')).toBeInTheDocument();
+    expect(screen.getByText('Changed Jira Child Issues from "(None)" to "GU-2, GU-3"')).toBeInTheDocument();
+  });
+
+  it('uses the recorded stage name when the stage has since been deleted', () => {
+    const moved = [{
+      ...revisions[0],
+      changes: { action: 'updated', fields: { stage_id: { old: 'gone', new: 's2', old_name: 'Idea', new_name: 'Planned' } } },
+    }];
+    render(<RevisionHistory isOpen onClose={() => {}} revisions={moved} stages={[]} />);
+    expect(screen.getByText('Changed Stage from "Idea" to "Planned"')).toBeInTheDocument();
+  });
 });

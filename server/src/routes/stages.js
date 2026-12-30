@@ -1,7 +1,8 @@
-import { stagesContainer, featuresContainer } from '../db.js';
+import { stagesContainer, featuresContainer, revisionsContainer } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 import slugify from 'slugify';
 import { requireAdmin } from '../auth.js';
+import { buildRevision } from '../lib/revisions.js';
 
 export default async function stageRoutes(fastify, options) {
 
@@ -165,7 +166,7 @@ export default async function stageRoutes(fastify, options) {
       const { resources: affectedFeatures } = await featuresContainer.items
         .query(
           {
-            query: 'SELECT c.id FROM c WHERE c.stage_id = @id',
+            query: 'SELECT c.id, c.stage_name FROM c WHERE c.stage_id = @id',
             parameters: [{ name: '@id', value: id }],
           },
           { enableCrossPartitionQuery: true }
@@ -190,6 +191,19 @@ export default async function stageRoutes(fastify, options) {
       await Promise.all(
         affectedFeatures.map((f) =>
           featuresContainer.item(f.id, f.id).patch(reassignOps)
+        )
+      );
+
+      const now = new Date().toISOString();
+      await Promise.all(
+        affectedFeatures.map((f) =>
+          revisionsContainer.items.create(buildRevision({
+            featureId: f.id,
+            user: request.user,
+            at: now,
+            // Names are stored because the old stage is about to be deleted
+            fields: { stage_id: { old: id, new: reassignTo, old_name: f.stage_name ?? null, new_name: targetStage.name } },
+          }))
         )
       );
     }

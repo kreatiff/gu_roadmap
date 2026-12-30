@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import slugify from 'slugify';
 import { requireAdmin, requireSuperAdmin, optionalAuthenticate, authenticate } from '../auth.js';
 import { recalculateAllGravityScores } from '../lib/gravityUtils.js';
+import { buildRevision, sameList } from '../lib/revisions.js';
 
 const LOCK_TTL_MS = 60_000;
 const editLocks = new Map(); // featureId → { userId, email, name, acquiredAt, expiresAt }
@@ -394,13 +395,9 @@ export default async function featureRoutes(fastify, options) {
       throw err;
     }
 
-    await revisionsContainer.items.create({
-      id: uuidv4(),
-      featureId: id,
-      changed_by: request.user?.email ?? 'System',
-      changed_at: now,
-      changes: { action: 'created', title },
-    });
+    await revisionsContainer.items.create(
+      buildRevision({ featureId: id, user: request.user, at: now, action: 'created', title })
+    );
 
     await recalculateAllGravityScores(request.log);
     return { id, title, slug };
@@ -466,8 +463,11 @@ export default async function featureRoutes(fastify, options) {
       updated.description = description;
     }
     if (dependencies !== undefined) {
-      changesObj.dependencies = { updated: true };
       updated.dependencies = Array.isArray(dependencies) ? dependencies : oldFeature.dependencies;
+      // The edit form always sends this field, in whatever order the lookup returned it
+      if (!sameList(oldFeature.dependencies, updated.dependencies, { ignoreOrder: true })) {
+        changesObj.dependencies = { updated: true };
+      }
     }
 
     const putDepIds = Array.isArray(updated.dependencies) ? updated.dependencies : [];
@@ -534,6 +534,8 @@ export default async function featureRoutes(fastify, options) {
       if (stage_id) {
         try {
           const { resource: stage } = await stagesContainer.item(stage_id, stage_id).read();
+          changesObj.stage_id.old_name = oldFeature.stage_name ?? null;
+          changesObj.stage_id.new_name = stage.name;
           updated.stage_name = stage.name;
           updated.stage_color = stage.color;
           updated.stage_slug = stage.slug;
@@ -588,7 +590,7 @@ export default async function featureRoutes(fastify, options) {
       updated.pinned = Boolean(pinned);
     }
     if (tags !== undefined) {
-      changesObj.tags = { updated: true };
+      if (!sameList(oldFeature.tags, tags)) changesObj.tags = { updated: true };
       updated.tags = Array.isArray(tags) ? tags : [];
     }
     if (impact !== undefined && parseInt(impact) !== oldFeature.impact) {
@@ -621,7 +623,8 @@ export default async function featureRoutes(fastify, options) {
         updated.is_published = newVal;
       }
     }
-    if (is_reviewed !== undefined && Boolean(is_reviewed) !== oldFeature.is_reviewed) {
+    // Older documents may lack is_reviewed; treat missing as false, not as a change
+    if (is_reviewed !== undefined && Boolean(is_reviewed) !== Boolean(oldFeature.is_reviewed)) {
       changesObj.is_reviewed = { old: oldFeature.is_reviewed, new: Boolean(is_reviewed) };
       updated.is_reviewed = Boolean(is_reviewed);
     }
@@ -643,13 +646,9 @@ export default async function featureRoutes(fastify, options) {
       await recalculateAllGravityScores(request.log);
     }
 
-    await revisionsContainer.items.create({
-      id: uuidv4(),
-      featureId: id,
-      changed_by: request.user?.email ?? 'System',
-      changed_at: now,
-      changes: { action: 'updated', fields: changesObj },
-    });
+    await revisionsContainer.items.create(
+      buildRevision({ featureId: id, user: request.user, at: now, fields: changesObj })
+    );
 
     return { ok: true };
   });
@@ -692,7 +691,10 @@ export default async function featureRoutes(fastify, options) {
   fastify.delete('/:id', { preHandler: [requireAdmin] }, async (request, reply) => {
     const { id } = request.params;
 
+    let feature;
     try {
+      ({ resource: feature } = await featuresContainer.item(id, id).read());
+      if (!feature) return reply.code(404).send({ error: 'Feature not found' });
       await featuresContainer.item(id, id).delete();
     } catch (err) {
       if (err.code === 404) return reply.code(404).send({ error: 'Feature not found' });
@@ -716,21 +718,20 @@ export default async function featureRoutes(fastify, options) {
       }
     }));
 
-    // Cascade-delete revisions
-    const { resources: revisions } = await revisionsContainer.items
-      .query(
-        { query: 'SELECT c.id FROM c WHERE c.featureId = @fid', parameters: [{ name: '@fid', value: id }] },
-        { enableCrossPartitionQuery: true }
-      )
-      .fetchAll();
-    await Promise.all(revisions.map(async (r) => {
-      try {
-        await revisionsContainer.item(r.id, id).delete();
-      } catch (err) {
-        cascadeErrors.push({ type: 'revision', id: r.id, error: err.message });
-        request.log.error({ err }, `Failed to cascade-delete revision ${r.id} for feature ${id}`);
-      }
-    }));
+    // Revisions are kept, with a final entry carrying the title and stage, so the
+    // removal can still be reported once the feature document is gone.
+    try {
+      await revisionsContainer.items.create(buildRevision({
+        featureId: id,
+        user: request.user,
+        action: 'deleted',
+        title: feature.title,
+        stage_name: feature.stage_name ?? null,
+      }));
+    } catch (err) {
+      cascadeErrors.push({ type: 'revision', id, error: err.message });
+      request.log.error({ err }, `Failed to record deletion of feature ${id}`);
+    }
 
     // Cascade-delete note log entries
     const { resources: notesForDelete } = await featureNotesContainer.items
