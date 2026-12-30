@@ -10,6 +10,8 @@ import AdminMatrixPage from './pages/admin/AdminMatrixPage/AdminMatrixPage';
 import AdminDashboardsPage from './pages/admin/AdminDashboardsPage/AdminDashboardsPage';
 import AdminMetadataPage from './pages/admin/AdminMetadataPage/AdminMetadataPage';
 import AdminDataManagementPage from './pages/admin/AdminDataManagementPage/AdminDataManagementPage';
+import AdminDigestsPage from './pages/admin/AdminDigestsPage/AdminDigestsPage';
+import AdminDigestPage from './pages/admin/AdminDigestsPage/AdminDigestPage';
 import PublicDashboardPage from './pages/PublicDashboardPage/PublicDashboardPage';
 import LoginSplashPage from './pages/LoginSplashPage/LoginSplashPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage/AdminUsersPage';
@@ -118,6 +120,18 @@ const AppRouter = () => {
             <Route path="/admin/data" element={
               <ProtectedRoute superAdminOnly>
                 <AdminDataManagementPage />
+              </ProtectedRoute>
+            } />
+
+            <Route path="/admin/digests" element={
+              <ProtectedRoute superAdminOnly>
+                <AdminDigestsPage />
+              </ProtectedRoute>
+            } />
+
+            <Route path="/admin/digests/:id" element={
+              <ProtectedRoute superAdminOnly>
+                <AdminDigestPage />
               </ProtectedRoute>
             } />
 

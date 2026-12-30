@@ -32,6 +32,7 @@ export const usersContainer = database.container("users");
 export const auditLogContainer = database.container("audit_log");
 export const metadataConfigsContainer = database.container("metadata_configs");
 export const jiraDraftsContainer = database.container("jira_drafts");
+export const digestsContainer = database.container("digests");
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 // Creates the database and all containers if they don't already exist.
@@ -121,6 +122,12 @@ export async function initDb(logger = console) {
     db.containers.createIfNotExists({
       id: "jira_drafts",
       partitionKey: { paths: ["/featureId"] },
+    }),
+
+    // Meeting digests: partition by userId, as each belongs to one super admin
+    db.containers.createIfNotExists({
+      id: "digests",
+      partitionKey: { paths: ["/userId"] },
     }),
   ]);
 

@@ -12,6 +12,7 @@ import {
   dashboardsContainer,
   usersContainer,
   featureNotesContainer,
+  digestsContainer,
 } from '../db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -31,12 +32,14 @@ const containersMap = {
   feature_notes: featureNotesContainer,
   dashboards: dashboardsContainer,
   users: usersContainer,
+  digests: digestsContainer,
 };
 
 // Partition key for each container (mirrors db.js setup)
 function getPartitionKey(containerKey, item) {
   if (containerKey === 'votes' || containerKey === 'feature_revisions' || containerKey === 'feature_notes') return item.featureId;
   if (containerKey === 'users') return item.email;
+  if (containerKey === 'digests') return item.userId;
   return item.id;
 }
 

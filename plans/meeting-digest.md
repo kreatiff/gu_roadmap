@@ -1,6 +1,6 @@
 # Plan: Meeting digest
 
-Status: awaiting approval. Phase 1 (change log fixes) is done; phases 2 to 4 have not been started.
+Status: built. Not yet run against a real Cosmos database or the real AI service.
 
 ## Goal
 
@@ -95,7 +95,7 @@ All routes use `requireSuperAdmin`, and `userId` always comes from the session, 
 
 - **List:** my digests with period and draft or final status.
 - **New digest:** "Since my last digest" (default) or a date, then live counts, then options. A first digest has no marker, so it defaults to the last 14 days.
-- **Digest:** rich text editor with Save, Regenerate (drafts only, warns before overwriting edits), Finalise and Delete. Warns about unsaved changes.
+- **Digest:** rich text editor with Save, Regenerate (drafts only, warns before overwriting edits), Finalise and Delete. Warns about unsaved changes when closing the tab or following a link, but not on the browser's back button.
 - The last used options are preselected.
 
 Presets:

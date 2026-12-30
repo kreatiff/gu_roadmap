@@ -18,6 +18,7 @@ import {
   dashboardsContainer,
   usersContainer,
   featureNotesContainer,
+  digestsContainer,
 } from '../db.js';
 
 const containersMap = {
@@ -29,6 +30,7 @@ const containersMap = {
   feature_notes: featureNotesContainer,
   dashboards: dashboardsContainer,
   users: usersContainer,
+  digests: digestsContainer,
 };
 
 export default async function dataRoutes(fastify, options) {
@@ -163,6 +165,7 @@ export default async function dataRoutes(fastify, options) {
             let pk = item.id;
             if (key === 'votes' || key === 'feature_revisions' || key === 'feature_notes') pk = item.featureId;
             else if (key === 'users') pk = item.email;
+            else if (key === 'digests') pk = item.userId;
 
             try {
               await container.item(item.id, pk).delete();

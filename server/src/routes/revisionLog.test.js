@@ -1,44 +1,9 @@
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { useMemory } from '../testing/memoryContainers.js';
 
 // Runs the real route handlers against in-memory containers, to check what each
 // admin action writes to feature_revisions. No database or network is used.
-Object.assign(process.env, {
-  JWT_SECRET: 'x'.repeat(32),
-  COOKIE_SECRET: 'x'.repeat(32),
-  COSMOS_ENDPOINT: 'https://localhost:1/',
-  COSMOS_KEY: Buffer.from('test').toString('base64'),
-  COSMOS_DATABASE_ID: 'test',
-});
-
-const notFound = () => Object.assign(new Error('Not found'), { code: 404, statusCode: 404 });
-
-// Replaces a Cosmos container's methods with a Map-backed store.
-function useMemory(container, runQuery = () => []) {
-  const docs = new Map();
-  const result = (rows) => ({ fetchAll: async () => ({ resources: rows }) });
-  Object.defineProperty(container, 'items', {
-    configurable: true,
-    value: {
-      create: async (doc) => { docs.set(doc.id, doc); return { resource: doc }; },
-      readAll: () => result([...docs.values()]),
-      query: (spec) => result(runQuery([...docs.values()], spec)),
-    },
-  });
-  container.item = (id) => ({
-    read: async () => { if (!docs.has(id)) throw notFound(); return { resource: docs.get(id) }; },
-    replace: async (doc) => { docs.set(id, doc); return { resource: doc }; },
-    delete: async () => { if (!docs.delete(id)) throw notFound(); },
-    patch: async (ops) => {
-      const next = { ...docs.get(id) };
-      for (const { path, value } of ops) next[path.slice(1)] = value;
-      docs.set(id, next);
-      return { resource: next };
-    },
-  });
-  return docs;
-}
-
 describe('revision log', () => {
   let app, db, features, revisions, stages, categories;
   const at = '2026-01-01T00:00:00Z';

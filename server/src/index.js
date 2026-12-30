@@ -21,6 +21,7 @@ import dashboardRoutes from './routes/dashboards.js';
 import metadataRoutes from './routes/metadata.js';
 import dataRoutes from './routes/data.js';
 import jiraRoutes from './routes/jira.js';
+import digestRoutes from './routes/digests.js';
 import fastifyMultipart from '@fastify/multipart';
 import { bootstrapAdminIfEmpty } from './lib/users.js';
 import { scheduleBackups } from './lib/backupService.js';
@@ -88,6 +89,7 @@ server.register(dashboardRoutes, { prefix: '/api/dashboards' });
 server.register(metadataRoutes, { prefix: '/api/metadata' });
 server.register(dataRoutes, { prefix: '/api/admin/data' });
 server.register(jiraRoutes, { prefix: '/api/jira' });
+server.register(digestRoutes, { prefix: '/api/digests' });
 
 // Dynamic redirection for Jira issues (admin-only; key format enforced to prevent open redirect)
 server.get('/browse/:key', { preHandler: [requireAdmin] }, async (request, reply) => {
